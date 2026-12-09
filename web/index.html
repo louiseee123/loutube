@@ -579,7 +579,13 @@
   function enrichInfo(id) {
     if (!id) return;
     fetch(`/api/rich/${id}`).then((r) => r.json()).then((rich) => {
-      if (!rich || rich.ok === false || !rich.id) return;
+      if (!rich || rich.ok === false || !rich.id) {
+        // serverless enrichment can be blocked by YouTube - drop the shimmer
+        el.channel.textContent = el.channel.textContent || "YouTube";
+        if (el.duration.hidden) el.duration.hidden = true;
+        if (!state.info || !state.info.views) el.views.hidden = true;
+        return;
+      }
       if (state.info && state.info.id !== id) return;
       state.info = { ...(state.info || {}), ...rich };
       el.channel.textContent = rich.channel || el.channel.textContent;
@@ -630,6 +636,10 @@
       el.downloadBtn.disabled = false;
       el.fileName.textContent = data.filename || "your file";
       el.fileSub.textContent = "Ready to save" + (data.quality ? " · " + data.quality : "");
+      if (data.duration && el.duration.hidden) {
+        el.duration.textContent = data.duration;
+        el.duration.hidden = false;
+      }
       el.saveLink.href = data.url;
       el.saveLink.setAttribute("download", data.filename || "video");
       el.saveLink.setAttribute("target", "_blank");

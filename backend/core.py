@@ -376,16 +376,25 @@ def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
         ready = resolver_wait(remote_id, timeout=12) or {}
         candidate = ready.get("download_url") or ready.get("url") or ""
         full_format = ready.get("full_format") or full_format
-        if candidate and is_media_url(candidate):
+        finished = str(ready.get("success") or "") in ("1", "true", "True", "yes") and float(
+            ready.get("progress") or 0
+        ) >= 1000
+        if candidate and finished:
+            # The link is meant for the end user's browser (it fingerprints the
+            # server-side probe), so a finished job is enough - the byte check is
+            # only a fast path for resolvers that answer with the file directly.
             file_url = candidate
             break
         ready_urls = ready.get("urls") or []
         for alt in ready_urls if isinstance(ready_urls, list) else []:
             alt_url = alt if isinstance(alt, str) else (alt or {}).get("url")
-            if alt_url and is_media_url(alt_url):
+            if alt_url:
                 file_url = alt_url
                 break
         if file_url:
+            break
+        if candidate and is_media_url(candidate):
+            file_url = candidate
             break
 
     quality = ""
@@ -403,6 +412,14 @@ def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
             504,
         )
 
+    duration = ""
+    try:
+        secs = ready.get("video_duration") or created.get("video_duration")
+        if secs:
+            duration = format_duration(float(secs))
+    except Exception:
+        duration = ""
+
     return {
         "job_id": "direct",
         "status": "ready",
@@ -412,7 +429,8 @@ def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
         "ext": ext,
         "url": file_url,
         "urls": [file_url],
-        "title": title,
+        "title": title or ready.get("title"),
+        "duration": duration,
         "thumbnail": created.get("thumbnail_url") or ready.get("thumbnail_url"),
         "mode": mode,
         "engine": "direct",

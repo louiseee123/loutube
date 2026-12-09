@@ -1,12 +1,12 @@
 # TubeSaver — YouTube video & audio downloader website
 
-**Live on Vercel:** https://loutube-louiseee123s-projects.vercel.app
+**Live:** https://youtubenilouise.vercel.app
 **Repo:** https://github.com/louiseee123/loutube
+**Vercel project:** youtubenilouise
 
-> The first Vercel deployment is behind *Vercel Authentication* (on by default for new
-> projects). To make it public: Vercel → project **loutube** → **Settings → Deployment
-> Protection → Vercel Authentication → Disable**, or attach a custom domain (deployments
-> served on custom domains skip that protection).
+Deployment protection is off, so the site is publicly reachable. Note: this project was
+created with `@vercel/python` (file-based config), not the Flask framework preset — keep
+the explicit "Other"/no-framework setting so `vercel.json` keeps driving the build.
 
 A single-page website with a small FastAPI backend. Paste a YouTube link, preview the
 video card, pick a resolution (MP4 up to 1080p) or MP3 audio, and download.
@@ -31,6 +31,10 @@ tubesaver/
 
 `vercel.json` uses `@vercel/static` for `web/**` and `@vercel/python` for `api/index.py`;
 `requirements.txt` at the repo root installs `flask`, `curl_cffi` and `yt-dlp` for the function.
+
+The browser never talks to the resolver directly: `/api/stream` pipes the media through
+our own origin with a real filename, because the resolver's own links open interstitial ad
+pages for real browsers. Streaming needs no disk, so it works on serverless.
 
 Push to `main` and Vercel builds automatically. On serverless the site automatically switches
 to **direct-link mode**: the function resolves a ready media URL and hands it to the browser,

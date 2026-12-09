@@ -1,11 +1,11 @@
 """
 Vercel serverless entrypoint for TubeSaver.
 
-Flask app = /api/* JSON endpoints + the static website in web/.
-Downloads use the "direct" engine: resolve a ready media URL server-side and let
-the browser fetch the bytes itself (no writable disk, no long request).
+Flask app = /api/* JSON endpoints + the static site in web/.
+Downloads use the "direct" engine: resolve a ready media URL server-side, then let
+the browser fetch the bytes itself (no writable disk, no long-lived request).
 
-Adds nothing to the front end - it calls the same /api/* paths as the local server.
+Same /api/* contract as backend/server.py, so web/index.html is unchanged.
 """
 
 from __future__ import annotations
@@ -25,76 +25,80 @@ WEB_DIR = ROOT / "web"
 app = Flask(__name__, static_folder=None)
 
 
-def _send(path: str, status: int = 200, mimetype: str | None = None):
-    if isinstance(path, tuple):
-        status, body = path
+def send(op: str, payload: dict | None = None):
+    """Translate core.dispatch() results into a Flask response."""
+    kind, data = core.dispatch(op, payload or {})
+    if kind == "bytes":
+        content, mime = data
+        return Response(content, mimetype=mime, headers={"Cache-Control": "public, max-age=86400"})
+    if isinstance(data, tuple):          # (status, body)
+        status, body = data
         return jsonify(body), status
-    return jsonify(path), status
+    return jsonify(data), 200
 
 
 @app.get("/api/health")
 def api_health():
-    return _send(core.health())
+    return send("health")
 
 
 @app.get("/api/ops")
-def api_ops():
-    """GET alias for browsers/proxies that dislike POST bodies."""
-    op = request.args.get("op", "health")
-    payload = {
+def api_ops_get():
+    """GET alias so a plain link can resolve metadata or a direct URL."""
+    return send(request.args.get("op", "health"), {
         "url": request.args.get("url", ""),
         "mode": request.args.get("mode", "video"),
         "resolution": request.args.get("resolution", "720"),
         "id": request.args.get("id", ""),
-    }
-    if op == "thumbnail":
-        return _send(core.dispatch(op, payload))
-    return _send(core.dispatch(op, payload))
-
-
-@app.post("/api/info")
-def api_info():
-    body = request.get_json(silent=True) or {}
-    return _send(core.dispatch("info", body))
-
-
-@app.post("/api/direct")
-def api_direct():
-    body = request.get_json(silent=True) or {}
-    return _send(core.dispatch("direct", body))
-
-
-@app.post("/api/download")
-def api_download():
-    body = request.get_json(silent=True) or {}
-    return _send(core.dispatch("download", body))
+    })
 
 
 @app.post("/api/ops")
 def api_ops_post():
     body = request.get_json(silent=True) or {}
-    op = body.get("op") or request.args.get("op", "health")
-    return _send(core.dispatch(op, body))
+    return send(body.get("op") or "health", body)
+
+
+@app.post("/api/info")
+def api_info():
+    return send("info", request.get_json(silent=True) or {})
+
+
+@app.post("/api/direct")
+def api_direct():
+    return send("direct", request.get_json(silent=True) or {})
+
+
+@app.post("/api/download")
+def api_download():
+    return send("download", request.get_json(silent=True) or {})
 
 
 @app.get("/api/rich/<video_id>")
 def api_rich(video_id: str):
-    return _send(core.dispatch("rich", {"id": video_id}))
+    return send("rich", {"id": video_id})
 
 
 @app.get("/api/progress/<job_id>")
 def api_progress(job_id: str):
-    return _send(core.dispatch("progress", {"id": job_id}))
+    return send("progress", {"id": job_id})
 
 
 @app.get("/api/thumbnail/<video_id>")
 def api_thumbnail(video_id: str):
-    kind, data = core.dispatch("thumbnail", {"id": video_id})
-    if kind == "bytes":
-        content, mime = data
-        return Response(content, mimetype=mime, headers={"Cache-Control": "public, max-age=86400"})
-    status, body = data
-    return jsonify(body), status
+    return send("thumbnail", {"id": video_id})
+
+
+@app.route("/api/<path:rest>", methods=["GET", "POST", "DELETE", "PUT", "PATCH", "OPTIONS"])
+def api_unknown(rest: str):
+    return jsonify({"detail": f"Unknown endpoint /api/{rest}"}), 404
+
+
+@app.post("/api/cookies")
+def api_cookies_disabled():
+    return jsonify({
+        "detail": "Cookies need the local server (backend/server.py). Serverless hosts have no writable disk."
+    }), 501
 
 
 @app.get("/")

@@ -1,5 +1,13 @@
 # TubeSaver — YouTube video & audio downloader website
 
+**Live on Vercel:** https://loutube-louiseee123s-projects.vercel.app
+**Repo:** https://github.com/louiseee123/loutube
+
+> The first Vercel deployment is behind *Vercel Authentication* (on by default for new
+> projects). To make it public: Vercel → project **loutube** → **Settings → Deployment
+> Protection → Vercel Authentication → Disable**, or attach a custom domain (deployments
+> served on custom domains skip that protection).
+
 A single-page website with a small FastAPI backend. Paste a YouTube link, preview the
 video card, pick a resolution (MP4 up to 1080p) or MP3 audio, and download.
 
@@ -7,13 +15,27 @@ video card, pick a resolution (MP4 up to 1080p) or MP3 audio, and download.
 tubesaver/
 ├── web/
 │   └── index.html        # the entire website (HTML + CSS + JS, no build step)
+├── api/
+│   └── index.py          # Vercel serverless entrypoint (Flask) -> direct-link mode
 ├── backend/
-│   ├── server.py         # FastAPI app: metadata, download jobs, static site hosting
+│   ├── core.py           # shared logic: metadata, resolver engine, yt-dlp jobs
+│   ├── server.py         # FastAPI local/self-hosted server (jobs, MP3, cookies)
 │   ├── requirements.txt
 │   ├── downloads/        # temporary job files (auto-cleaned)
-│   └── bin/deno          # JS runtime used by yt-dlp (optional)
+│   └── bin/deno          # JS runtime used by yt-dlp (optional, local only)
+├── vercel.json           # static web/ + python function + SPA rewrites
 └── README.md
 ```
+
+## Deploy to Vercel
+
+`vercel.json` uses `@vercel/static` for `web/**` and `@vercel/python` for `api/index.py`;
+`requirements.txt` at the repo root installs `flask`, `curl_cffi` and `yt-dlp` for the function.
+
+Push to `main` and Vercel builds automatically. On serverless the site automatically switches
+to **direct-link mode**: the function resolves a ready media URL and hands it to the browser,
+so no writable disk or long-running request is needed. `/api/health` reports
+`serverless: true` in that mode and the Settings drawer explains it.
 
 ## Run it
 
@@ -49,7 +71,8 @@ Engine switch, cookie upload and server status live in the **Settings** drawer.
 | `POST` | `/api/info` | fast metadata via oEmbed (< 100 ms, cached) |
 | `GET` | `/api/rich/{video_id}` | slower enrichment: duration, views, real resolutions |
 | `GET` | `/api/thumbnail/{video_id}` | thumbnail proxy (loads inside sandboxed previews) |
-| `POST` | `/api/download` | start a job → `{job_id}` |
+| `POST` | `/api/direct` | one-shot: resolve a ready media URL (serverless mode) |
+| `POST` | `/api/download` | start a job → `{job_id}` (local server) |
 | `GET` | `/api/progress/{job_id}` | `{status, stage, progress, filename, size}` |
 | `GET` | `/api/preview/{job_id}` | inline stream for the in-page player |
 | `GET` | `/api/file/{job_id}` | download attachment, then the file is deleted |

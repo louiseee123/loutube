@@ -328,6 +328,31 @@ def resolver_wait(remote_id: str, timeout: float = 90.0) -> Dict:
     return last
 
 
+MEDIA_MAGIC = (b"\x00\x00\x00", b"ID3", b"\x1aE\xdf\xa3", b"OggS", b"RIFF")
+
+
+def is_media_url(candidate: str) -> bool:
+    """A resolver URL is only usable if it actually streams media, not its queue page."""
+    if not candidate:
+        return False
+    try:
+        r = creq.get(candidate, impersonate="chrome", stream=True, timeout=25)
+        ctype = (r.headers.get("content-type") or "").lower()
+        chunk = b""
+        for piece in r.iter_content(2048):
+            chunk = piece or b""
+            break
+        try:
+            r.close()
+        except Exception:
+            pass
+        if ctype.startswith(("video/", "audio/", "application/octet-stream")):
+            return True
+        return any(chunk.startswith(m) for m in MEDIA_MAGIC) and not chunk.lstrip()[:1] == b"<"
+    except Exception:
+        return False
+
+
 def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
     """Resolve a ready-to-download media URL in one call (serverless friendly)."""
     url = validate_url(url)
@@ -342,10 +367,26 @@ def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
     title = created.get("title") or "YouTube video"
     full_format = created.get("full_format") or fmt
 
-    # the resolver often answers instantly; it also embeds the final URL sometimes
-    ready = created if created.get("url") else resolver_wait(remote_id)
-    file_url = ready.get("download_url") or ready.get("url")
-    full_format = ready.get("full_format") or full_format
+    # Never trust the create response: its "url" may be the queue page.
+    # Poll until the resolver hands back a URL that really streams media.
+    ready: Dict = {}
+    file_url = ""
+    deadline = time.time() + 80
+    while time.time() < deadline:
+        ready = resolver_wait(remote_id, timeout=12) or {}
+        candidate = ready.get("download_url") or ready.get("url") or ""
+        full_format = ready.get("full_format") or full_format
+        if candidate and is_media_url(candidate):
+            file_url = candidate
+            break
+        ready_urls = ready.get("urls") or []
+        for alt in ready_urls if isinstance(ready_urls, list) else []:
+            alt_url = alt if isinstance(alt, str) else (alt or {}).get("url")
+            if alt_url and is_media_url(alt_url):
+                file_url = alt_url
+                break
+        if file_url:
+            break
 
     quality = ""
     qs = re.findall(r"(\d{3,4}p)", full_format or "")

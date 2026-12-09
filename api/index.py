@@ -39,8 +39,9 @@ class RestoreApiPath:
         qs = environ.get("QUERY_STRING", "")
         match = re.search(r"(?:^|&)__p=([^&]*)", qs)
         if match:
-            sub = urllib.parse.unquote(match.group(1))
-            environ["PATH_INFO"] = "/api/" + sub.lstrip("/")
+            sub = urllib.parse.unquote(match.group(1)).lstrip("/")
+            # empty sub-path means "serve the website"
+            environ["PATH_INFO"] = f"/api/{sub}" if sub else "/"
             environ["QUERY_STRING"] = re.sub(r"(?:^|&)__p=[^&]*", "", qs).strip("&")
         return self.wsgi_app(environ, start_response)
 

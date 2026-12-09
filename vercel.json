@@ -1,14 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "version": 2,
-  "builds": [
-    { "src": "web/**", "use": "@vercel/static" },
-    { "src": "api/index.py", "use": "@vercel/python", "config": { "maxLambdaSize": "50mb" } }
-  ],
-  "routes": [
-    { "src": "^/api/?$", "dest": "/api/index?__p=" },
-    { "src": "^/api/(.*)$", "dest": "/api/index?__p=$1" },
-    { "handle": "filesystem" },
-    { "src": "^/(.*)$", "dest": "/web/index.html" }
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 300,
+      "memory": 1024,
+      "includeFiles": "{backend/core.py,backend/requirements.txt,web/index.html,requirements.txt}"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/index?__p=:path*" },
+    { "source": "/(.*)", "destination": "/api/index?__p=" }
   ]
 }

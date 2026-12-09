@@ -17,7 +17,7 @@ from typing import Optional
 
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -69,6 +69,17 @@ def get_info(req: InfoRequest):
 @app.get("/api/rich/{video_id}")
 def get_rich(video_id: str):
     return core.rich(video_id)
+
+
+@app.get("/api/stream")
+def stream_proxy(u: str, name: str = "video", range: Optional[str] = None):
+    """Same-origin media relay (mirror of the serverless route)."""
+    try:
+        status, headers, body = core.stream(u, range)
+    except core.ApiError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    headers["Content-Disposition"] = f'attachment; filename="{name}"'
+    return StreamingResponse(body, status_code=status, headers=headers)
 
 
 @app.get("/api/thumbnail/{video_id}")

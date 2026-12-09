@@ -108,6 +108,16 @@ def api_progress(job_id: str):
     return send("progress", {"id": job_id})
 
 
+@app.get("/api/stream")
+def api_stream():
+    """Same-origin media relay: the browser downloads the file from us, not the host."""
+    target = request.args.get("u", "")
+    name = request.args.get("name", "") or "video"
+    status, headers, body = core.stream(target, request.headers.get("Range"))
+    headers["Content-Disposition"] = f'attachment; filename="{name.replace(chr(34), "")}"'
+    return Response(body, status=status, headers=headers, direct_passthrough=True)
+
+
 @app.get("/api/thumbnail/<video_id>")
 def api_thumbnail(video_id: str):
     return send("thumbnail", {"id": video_id})

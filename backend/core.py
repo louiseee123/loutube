@@ -651,6 +651,8 @@ def dispatch(op: str, payload: Optional[Dict] = None) -> Tuple[str, object]:
         if op == "thumbnail":
             content, mime = thumbnail(payload.get("id", ""))
             return "bytes", (content, mime)
+        if op == "stream":
+            return "stream", stream(payload.get("url", ""), payload.get("range"))
         raise ApiError(f"Unknown operation '{op}'.", 404)
     except ApiError as exc:
         return "json", (exc.status, {"detail": exc.message})
@@ -680,3 +682,59 @@ def start_janitor() -> None:
                     JOBS.pop(jid, None)
 
     threading.Thread(target=_loop, daemon=True).start()
+
+# --------------------------------------------------------------------------- #
+# same-origin streaming (serverless friendly, no disk)
+# --------------------------------------------------------------------------- #
+ALLOWED_STREAM_HOSTS = ("savenow.to", "loader.to")
+
+
+def stream(url: str, range_header: str | None = None):
+    """Open the resolved media URL and hand back a byte stream + headers.
+
+    Rendering it through our own origin means the browser never sees the
+    resolver's interstitial pages, and the download arrives with a real filename.
+    """
+    from urllib.parse import urlparse
+
+    host = (urlparse(url or "").hostname or "").lower()
+    if not any(host == h or host.endswith("." + h) for h in ALLOWED_STREAM_HOSTS):
+        raise ApiError("That media host is not allowed.", 400)
+
+    headers = {"Referer": "https://en.loader.to/"}
+    if range_header:
+        headers["Range"] = range_header
+    try:
+        resp = creq.get(url, impersonate="chrome", stream=True, timeout=120, headers=headers)
+    except Exception as exc:  # noqa: BLE001
+        raise ApiError(f"Could not reach the media host: {str(exc)[:120]}", 502) from exc
+
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if not ctype.startswith(("video/", "audio/", "application/octet-stream")):
+        try:
+            resp.close()
+        except Exception:
+            pass
+        raise ApiError("The media host returned a web page instead of a file. Please try again.", 502)
+
+    out_headers = {
+        "Content-Type": resp.headers.get("content-type") or "application/octet-stream",
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "no-store",
+    }
+    for key in ("content-length", "content-range"):
+        if resp.headers.get(key):
+            out_headers[key.title()] = resp.headers[key]
+
+    def generate():
+        try:
+            for chunk in resp.iter_content(256 * 1024):
+                if chunk:
+                    yield chunk
+        finally:
+            try:
+                resp.close()
+            except Exception:
+                pass
+
+    return resp.status_code, out_headers, generate()

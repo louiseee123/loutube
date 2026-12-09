@@ -640,15 +640,17 @@
         el.duration.textContent = data.duration;
         el.duration.hidden = false;
       }
-      el.saveLink.href = data.url;
+      // stream it through our own origin: real filename, no interstitial ads
+      const relay = `/api/stream?u=${encodeURIComponent(data.url)}&name=${encodeURIComponent(data.filename || "video")}`;
+      state.relayUrl = relay;
+      el.saveLink.href = relay;
       el.saveLink.setAttribute("download", data.filename || "video");
-      el.saveLink.setAttribute("target", "_blank");
-      el.saveLink.setAttribute("rel", "noreferrer");
+      el.saveLink.removeAttribute("target");
       el.ready.classList.add("show");
       el.saveNote.hidden = false;
-      el.saveNote.textContent = "The file is served straight from YouTube's edge — click Save file (or right-click → Save link as).";
+      el.saveNote.textContent = "Saving… if nothing happens within a few seconds, use the green Save file button.";
       const a = document.createElement("a");
-      a.href = data.url; a.download = data.filename || "video"; a.rel = "noreferrer";
+      a.href = relay; a.download = data.filename || "video";
       document.body.appendChild(a); a.click(); a.remove();
     } catch (err) {
       barEl().classList.remove("indet");

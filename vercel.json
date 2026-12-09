@@ -5,9 +5,10 @@
     { "src": "web/**", "use": "@vercel/static" },
     { "src": "api/index.py", "use": "@vercel/python", "config": { "maxLambdaSize": "50mb" } }
   ],
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index" },
-    { "source": "/", "destination": "/web/index.html" },
-    { "source": "/:path*", "destination": "/web/index.html" }
+  "routes": [
+    { "src": "^/api/?$", "dest": "/api/index?__p=" },
+    { "src": "^/api/(.*)$", "dest": "/api/index?__p=$1" },
+    { "handle": "filesystem" },
+    { "src": "^/(.*)$", "dest": "/web/index.html" }
   ]
 }

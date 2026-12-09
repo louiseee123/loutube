@@ -10,7 +10,9 @@ Same /api/* contract as backend/server.py, so web/index.html is unchanged.
 
 from __future__ import annotations
 
+import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +25,27 @@ import core  # noqa: E402
 WEB_DIR = ROOT / "web"
 
 app = Flask(__name__, static_folder=None)
+
+
+class RestoreApiPath:
+    """Vercel serves api/index.py at the fixed path /api/index, so the original
+    sub-path travels in the `__p` query argument (see vercel.json). Put it back
+    into PATH_INFO before Flask routes the request."""
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        qs = environ.get("QUERY_STRING", "")
+        match = re.search(r"(?:^|&)__p=([^&]*)", qs)
+        if match:
+            sub = urllib.parse.unquote(match.group(1))
+            environ["PATH_INFO"] = "/api/" + sub.lstrip("/")
+            environ["QUERY_STRING"] = re.sub(r"(?:^|&)__p=[^&]*", "", qs).strip("&")
+        return self.wsgi_app(environ, start_response)
+
+
+app.wsgi_app = RestoreApiPath(app.wsgi_app)
 
 
 def send(op: str, payload: dict | None = None):

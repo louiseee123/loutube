@@ -1,21 +1,3 @@
-"""
-Shared TubeSaver logic.
-
-Pure Python (no web framework) so the same code powers:
-  * the local FastAPI server (server.py)
-  * the Vercel serverless function (api/index.py, Flask)
-
-Two download strategies:
-
-"direct"  - ask a public YouTube edge resolver for a ready media URL and hand it
-            straight to the browser. No server disk, no polling, works on
-            serverless. The browser fetches from the resolver with its own IP,
-            which avoids the `HTTP Error 403: Forbidden` datacenter block.
-
-"yt-dlp"  - local download with optional cookies (needs a writable disk, so it
-            runs only on the FastAPI/local server).
-"""
-
 from __future__ import annotations
 
 import os
@@ -30,11 +12,11 @@ from typing import Dict, Optional, Tuple
 
 from curl_cffi import requests as creq
 
-try:  # optional on serverless installs
+try:
     import yt_dlp
 
     YTDLP_VERSION = yt_dlp.version.__version__
-except Exception:  # pragma: no cover
+except Exception:
     yt_dlp = None
     YTDLP_VERSION = None
 
@@ -42,7 +24,7 @@ try:
     import imageio_ffmpeg
 
     FFMPEG_PATH = imageio_ffmpeg.get_ffmpeg_exe()
-except Exception:  # pragma: no cover
+except Exception:
     FFMPEG_PATH = shutil.which("ffmpeg")
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -68,17 +50,12 @@ YOUTUBE_REGEX = re.compile(
     r"^(https?://)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)/.+$", re.IGNORECASE
 )
 
-
 class ApiError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
         self.status = status
         self.message = message
 
-
-# --------------------------------------------------------------------------- #
-# generic helpers
-# --------------------------------------------------------------------------- #
 def cleanup_path(path: Path) -> None:
     try:
         if path.is_dir():
@@ -88,7 +65,6 @@ def cleanup_path(path: Path) -> None:
     except Exception:
         pass
 
-
 def format_duration(seconds) -> str:
     if not seconds:
         return "0:00"
@@ -96,7 +72,6 @@ def format_duration(seconds) -> str:
     m, s = divmod(seconds, 60)
     h, m = divmod(m, 60)
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
-
 
 def format_views(views) -> str:
     if not views:
@@ -107,12 +82,10 @@ def format_views(views) -> str:
         return f"{views / 1_000:.1f}K views"
     return f"{views} views"
 
-
 def sanitize(name: str, fallback: str = "video") -> str:
     name = re.sub(r"[\\/:*?\"<>|\r\n\t]+", " ", name or "")
     name = re.sub(r"\s+", " ", name).strip(" .")
     return (name or fallback)[:120]
-
 
 def extract_video_id(url: str) -> Optional[str]:
     if not url:
@@ -124,7 +97,6 @@ def extract_video_id(url: str) -> Optional[str]:
         return url.strip()
     return None
 
-
 def validate_url(url: str) -> str:
     url = (url or "").strip()
     if not url:
@@ -135,10 +107,8 @@ def validate_url(url: str) -> str:
         )
     return url
 
-
 def has_cookies() -> bool:
     return COOKIES_FILE.exists() and COOKIES_FILE.stat().st_size > 0
-
 
 def ydl_base_opts() -> Dict:
     opts: Dict = {
@@ -157,12 +127,7 @@ def ydl_base_opts() -> Dict:
         opts["cookiefile"] = str(COOKIES_FILE)
     return opts
 
-
-# --------------------------------------------------------------------------- #
-# metadata
-# --------------------------------------------------------------------------- #
 INFO_CACHE: Dict[str, Dict] = {}
-
 
 def oembed_metadata(url: str) -> Dict:
     try:
@@ -182,7 +147,6 @@ def oembed_metadata(url: str) -> Dict:
     except Exception:
         pass
     return {}
-
 
 def ytdlp_metadata(url: str) -> Dict:
     if yt_dlp is None:
@@ -208,9 +172,7 @@ def ytdlp_metadata(url: str) -> Dict:
         "source": "yt-dlp",
     }
 
-
 def info(url: str) -> Dict:
-    """Fast metadata (oEmbed). Never blocks on yt-dlp."""
     url = validate_url(url)
     vid = extract_video_id(url)
     cache_key = vid or url
@@ -226,7 +188,7 @@ def info(url: str) -> Dict:
             executor.shutdown(wait=False, cancel_futures=True)
         except ApiError:
             raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise ApiError(f"Could not read that video: {str(exc)[:300]}") from exc
         data["_ts"] = time.time()
         INFO_CACHE[cache_key] = data
@@ -246,9 +208,7 @@ def info(url: str) -> Dict:
     INFO_CACHE[cache_key] = data
     return data
 
-
 def rich(video_id: str) -> Dict:
-    """Optional slow metadata: duration, views, true resolutions."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id or ""):
         raise ApiError("Invalid video id.")
     cached = INFO_CACHE.get(video_id)
@@ -258,12 +218,11 @@ def rich(video_id: str) -> Dict:
         executor = ThreadPoolExecutor(max_workers=1)
         data = executor.submit(ytdlp_metadata, f"https://www.youtube.com/watch?v={video_id}").result(timeout=25)
         executor.shutdown(wait=False, cancel_futures=True)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return {"ok": False, "error": str(exc)[:200]}
     data["_ts"] = time.time()
     INFO_CACHE[video_id] = data
     return {k: v for k, v in data.items() if not k.startswith("_")}
-
 
 def thumbnail(video_id: str) -> Tuple[bytes, str]:
     if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id or ""):
@@ -277,10 +236,6 @@ def thumbnail(video_id: str) -> Tuple[bytes, str]:
             continue
     raise ApiError("Thumbnail unavailable.", 404)
 
-
-# --------------------------------------------------------------------------- #
-# resolver (direct engine)
-# --------------------------------------------------------------------------- #
 def resolver_create_job(url: str, fmt: str) -> Dict:
     last_err: Optional[str] = None
     for attempt in range(2):
@@ -301,10 +256,9 @@ def resolver_create_job(url: str, fmt: str) -> Dict:
                 last_err = payload.get("text") or payload.get("message") or "resolver rejected the link"
                 continue
             return payload
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             last_err = str(exc)[:200]
     raise ApiError(last_err or "The download resolver is unreachable.", 502)
-
 
 def resolver_wait(remote_id: str, timeout: float = 90.0) -> Dict:
     deadline = time.time() + timeout
@@ -320,19 +274,16 @@ def resolver_wait(remote_id: str, timeout: float = 90.0) -> Dict:
                 timeout=15,
             )
             last = r.json()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             last = {"message": str(exc)[:150]}
             continue
         if last.get("download_url"):
             return last
     return last
 
-
 MEDIA_MAGIC = (b"\x00\x00\x00", b"ID3", b"\x1aE\xdf\xa3", b"OggS", b"RIFF")
 
-
 def is_media_url(candidate: str) -> bool:
-    """A resolver URL is only usable if it actually streams media, not its queue page."""
     if not candidate:
         return False
     try:
@@ -352,9 +303,7 @@ def is_media_url(candidate: str) -> bool:
     except Exception:
         return False
 
-
 def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
-    """Resolve a ready-to-download media URL in one call (serverless friendly)."""
     url = validate_url(url)
     if mode == "audio":
         fmt, ext = "mp3", "mp3"
@@ -367,8 +316,6 @@ def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
     title = created.get("title") or "YouTube video"
     full_format = created.get("full_format") or fmt
 
-    # Never trust the create response: its "url" may be the queue page.
-    # Poll until the resolver hands back a URL that really streams media.
     ready: Dict = {}
     file_url = ""
     deadline = time.time() + 80
@@ -380,9 +327,6 @@ def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
             ready.get("progress") or 0
         ) >= 1000
         if candidate and finished:
-            # The link is meant for the end user's browser (it fingerprints the
-            # server-side probe), so a finished job is enough - the byte check is
-            # only a fast path for resolvers that answer with the file directly.
             file_url = candidate
             break
         ready_urls = ready.get("urls") or []
@@ -436,14 +380,9 @@ def direct(url: str, mode: str = "video", resolution: str = "720") -> Dict:
         "engine": "direct",
     }
 
-
-# --------------------------------------------------------------------------- #
-# local job pipeline (FastAPI / local server only)
-# --------------------------------------------------------------------------- #
 JOBS: Dict[str, Dict] = {}
 JOBS_LOCK = threading.Lock()
 JOB_TTL = 30 * 60
-
 
 def job_update(job_id: str, **kw) -> None:
     with JOBS_LOCK:
@@ -451,7 +390,6 @@ def job_update(job_id: str, **kw) -> None:
         if job:
             job.update(kw)
             job["updated"] = time.time()
-
 
 def run_resolver_job(job_id: str, url: str, fmt: str, ext: str) -> None:
     DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -502,10 +440,9 @@ def run_resolver_job(job_id: str, url: str, fmt: str, ext: str) -> None:
             filename=f"{sanitize(title)}{f' [{quality}]' if quality else ''}.{ext}",
             path=str(target),
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         cleanup_path(target)
         job_update(job_id, status="error", progress=0, error=str(exc)[:400])
-
 
 def run_ytdlp_job(job_id: str, url: str, mode: str, resolution: str) -> None:
     outdir = DOWNLOAD_DIR / job_id
@@ -557,7 +494,7 @@ def run_ytdlp_job(job_id: str, url: str, mode: str, resolution: str) -> None:
             filename=f"{sanitize(title or 'YouTube video')}.{ext}",
             path=str(target),
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         msg = str(exc)
         if "403" in msg:
             msg = (
@@ -566,7 +503,6 @@ def run_ytdlp_job(job_id: str, url: str, mode: str, resolution: str) -> None:
             )
         cleanup_path(outdir)
         job_update(job_id, status="error", progress=0, error=msg[:400])
-
 
 def start_job(url: str, mode: str, resolution: str, engine: str) -> Dict:
     url = validate_url(url)
@@ -592,7 +528,6 @@ def start_job(url: str, mode: str, resolution: str, engine: str) -> Dict:
         threading.Thread(target=run_resolver_job, args=(job_id, url, fmt, ext), daemon=True).start()
     return {"job_id": job_id, "engine": engine}
 
-
 def job_progress(job_id: str) -> Dict:
     with JOBS_LOCK:
         job = dict(JOBS.get(job_id) or {})
@@ -601,14 +536,12 @@ def job_progress(job_id: str) -> Dict:
     job.pop("path", None)
     return job
 
-
 def job_file(job_id: str) -> Dict:
     with JOBS_LOCK:
         job = dict(JOBS.get(job_id) or {})
     if job.get("status") != "ready" or not job.get("path") or not Path(job["path"]).exists():
         raise ApiError("File is not ready.", 404)
     return job
-
 
 def health() -> Dict:
     return {
@@ -619,12 +552,7 @@ def health() -> Dict:
         "serverless": not bool(FFMPEG_PATH),
     }
 
-
-# --------------------------------------------------------------------------- #
-# proxy dispatch (one endpoint for serverless hosts)
-# --------------------------------------------------------------------------- #
 def dispatch(op: str, payload: Optional[Dict] = None) -> Tuple[str, object]:
-    """Returns (kind, data) where kind is 'json', 'bytes' or 'file'."""
     payload = payload or {}
     try:
         if op in ("health", ""):
@@ -656,12 +584,10 @@ def dispatch(op: str, payload: Optional[Dict] = None) -> Tuple[str, object]:
         raise ApiError(f"Unknown operation '{op}'.", 404)
     except ApiError as exc:
         return "json", (exc.status, {"detail": exc.message})
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return "json", (500, {"detail": str(exc)[:400]})
 
-
 _threads_started = False
-
 
 def start_janitor() -> None:
     global _threads_started
@@ -683,18 +609,9 @@ def start_janitor() -> None:
 
     threading.Thread(target=_loop, daemon=True).start()
 
-# --------------------------------------------------------------------------- #
-# same-origin streaming (serverless friendly, no disk)
-# --------------------------------------------------------------------------- #
 ALLOWED_STREAM_HOSTS = ("savenow.to", "loader.to")
 
-
 def stream(url: str, range_header: str | None = None):
-    """Open the resolved media URL and hand back a byte stream + headers.
-
-    Rendering it through our own origin means the browser never sees the
-    resolver's interstitial pages, and the download arrives with a real filename.
-    """
     from urllib.parse import urlparse
 
     host = (urlparse(url or "").hostname or "").lower()
@@ -706,7 +623,7 @@ def stream(url: str, range_header: str | None = None):
         headers["Range"] = range_header
     try:
         resp = creq.get(url, impersonate="chrome", stream=True, timeout=120, headers=headers)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise ApiError(f"Could not reach the media host: {str(exc)[:120]}", 502) from exc
 
     ctype = (resp.headers.get("content-type") or "").lower()

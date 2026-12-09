@@ -9,6 +9,21 @@
 <meta name="description" content="Gihimo ni Louise, free rani, download ug youtube mp3 ug mp4 orayt" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff2d55'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Cpath d='M32 15v23m0 0l-10-10m10 10l10-10M18 47h28' stroke='white' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
 <script>
+  /* ============================================================
+     ADS CONFIG — put your AdSense IDs here to go live.
+     adsenseClient: "ca-pub-XXXXXXXXXXXXXXXX"
+     adsenseSlots:  { top: "1234567890", bottom: "1234567890", sticky: "1234567890" }
+     Leave the client empty to keep every slot hidden (current state).
+     ============================================================ */
+  window.LOUDTUBE_ADS = window.LOUDTUBE_ADS || {
+    adsenseClient: "",
+    adsenseSlots: { top: "", bottom: "", sticky: "" },
+    stickyOnMobile: true,
+    stickyMinWidth: 0,
+    stickyMaxWidth: 768
+  };
+</script>
+<script>
   // set the theme before first paint so there is no flash
   (function () {
     try {
@@ -551,6 +566,65 @@
   .file-btn[disabled] { opacity: .5; cursor: not-allowed; }
   .file-btn svg { width: 16px; height: 16px; }
 
+  /* ============================== ads ============================== */
+  .ad-slot {
+    display: none;
+    margin: clamp(22px, 4vw, 34px) auto 0;
+    max-width: 760px;
+    text-align: center;
+  }
+  .ad-slot.on { display: block; }
+  .ad-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted-2);
+  }
+  .ad-box {
+    min-height: 100px;
+    display: grid;
+    place-items: center;
+    padding: 10px;
+    border-radius: var(--radius);
+    border: 1px dashed var(--border-strong);
+    background: var(--chip);
+    color: var(--muted-2);
+    font-size: 12px;
+  }
+  .ad-box ins { display: block; width: 100%; }
+
+  /* mobile sticky banner */
+  .ad-sticky {
+    display: none;
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 35;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    background: var(--surface-2);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -16px 40px -30px rgba(0, 0, 0, .8);
+  }
+  .ad-sticky.on { display: block; }
+  .ad-sticky .ad-box { min-height: 60px; }
+  .ad-close {
+    position: absolute;
+    inset-block-start: -34px;
+    inset-inline-end: 8px;
+    width: 30px; height: 30px;
+    display: grid; place-items: center;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .ad-close svg { width: 14px; height: 14px; }
+  body.has-sticky-ad { padding-bottom: 90px; }
+
   /* ============================== misc ============================== */
   .spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -715,6 +789,11 @@
       </div>
     </section>
 
+    <div class="ad-slot" id="adTop" aria-hidden="true">
+      <span class="ad-label">Advertisement</span>
+      <div class="ad-box"><ins class="adsbygoogle" data-ad-client="" data-ad-slot="" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
+    </div>
+
     <section class="features">
       <article class="feat">
         <span class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4.5 13H11l-1 9 8.5-11H12l1-9z"/></svg></span>
@@ -732,7 +811,19 @@
         <p>Tanang butang mahitabo sa browser. Files are streamed straight to you and never kept on the server.</p>
       </article>
     </section>
+    <div class="ad-slot" id="adBottom" aria-hidden="true">
+      <span class="ad-label">Advertisement</span>
+      <div class="ad-box"><ins class="adsbygoogle" data-ad-client="" data-ad-slot="" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
+    </div>
   </main>
+
+  <div class="ad-sticky" id="adSticky" aria-hidden="true">
+    <button class="ad-close" id="adClose" type="button" aria-label="Hide ads">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <span class="ad-label">Advertisement</span>
+    <div class="ad-box"><ins class="adsbygoogle" data-ad-client="" data-ad-slot="" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
+  </div>
 
   <footer>
     <p style="margin:0 0 6px">
@@ -741,6 +832,7 @@
     <p style="margin:0">
       Download only what you own or what is licensed for reuse — respetar sa
       <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer noopener">YouTube Terms</a>.
+      <span aria-hidden="true">·</span> <a href="/privacy.html">Privacy</a>
     </p>
   </footer>
 </div>
@@ -1189,6 +1281,53 @@
   applyTheme(document.documentElement.dataset.theme || "dark", { save: false });
   setEngine(state.engine);
   updateDownloadLabel();
+
+  /* ---------------------------- ads ---------------------------- */
+  (function ads() {
+    const cfg = window.LOUDTUBE_ADS || {};
+    const client = (cfg.adsenseClient || "").trim();
+    if (!client) return;              // not configured yet -> every slot stays hidden
+
+    const slots = cfg.adsenseSlots || {};
+    const stickyEl = $("adSticky");
+
+    // load the AdSense library once
+    const lib = document.createElement("script");
+    lib.async = true;
+    lib.crossOrigin = "anonymous";
+    lib.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+    document.head.appendChild(lib);
+
+    function fill(container, slotId) {
+      if (!slotId) return false;
+      const ins = container.querySelector("ins.adsbygoogle");
+      if (!ins) return false;
+      ins.dataset.adClient = client;
+      ins.dataset.adSlot = slotId;
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { return false; }
+      container.classList.add("on");
+      container.removeAttribute("aria-hidden");
+      return true;
+    }
+
+    const top = $("adTop"), bottom = $("adBottom");
+    // never show an ad beside the download card unless there is something to show
+    fill(top, slots.top);
+    fill(bottom, slots.bottom);
+
+    const canStick = cfg.stickyOnMobile !== false &&
+      window.innerWidth >= (cfg.stickyMinWidth || 0) &&
+      window.innerWidth <= (cfg.stickyMaxWidth || 768);
+    if (canStick && stickyEl && localStorage.getItem("lt_ads_hidden") !== "1") {
+      if (fill(stickyEl, slots.sticky)) document.body.classList.add("has-sticky-ad");
+    }
+    const closeBtn = $("adClose");
+    if (closeBtn) closeBtn.addEventListener("click", () => {
+      stickyEl.classList.remove("on");
+      document.body.classList.remove("has-sticky-ad");
+      localStorage.setItem("lt_ads_hidden", "1");
+    });
+  })();
 
   fetch("/api/health").then((r) => r.json()).then((h) => {
     state.serverless = !!h.serverless;

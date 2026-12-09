@@ -135,6 +135,11 @@ def api_cookies_disabled():
     }), 501
 
 
+@app.get("/privacy.html")
+def privacy_page():
+    return send_from_directory(WEB_DIR, "privacy.html")
+
+
 @app.get("/")
 @app.get("/<path:filename>")
 def website(filename: str = "index.html"):
